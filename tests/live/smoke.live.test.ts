@@ -83,7 +83,9 @@ describe("live smoke (requires a logged-in Claude Code install)", () => {
     expect(toolUses).toContain("Read");
     // "smoke done" exactly: a looser match once passed on the model echoing a
     // permission-error message that happened to contain the word "smoke".
-    expect(resultText.toLowerCase()).toContain("smoke done");
+    // Any whitespace may separate the two words: the model may put them on
+    // separate lines.
+    expect(resultText.toLowerCase()).toMatch(/\bsmoke\s+done\b/);
     expect(approvalsAsked, "in-vault activity must never need approval").toEqual([]);
     // strictMcpConfig must keep the user's personal connectors (claude.ai MCP
     // servers, .mcp.json, plugins) out of the session's tool surface entirely.
