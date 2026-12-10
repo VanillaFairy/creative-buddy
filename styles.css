@@ -729,8 +729,10 @@
   position: relative;
 }
 
-.cb-menu-button,
-.cb-menu-option {
+/* Every selector carries `.cb-menu button`: Obsidian styles each
+   `button:not(.clickable-icon)` as a raised box, and a bare class loses to it. */
+.cb-menu button.cb-menu-button,
+.cb-menu button.cb-menu-option {
   height: auto;
   margin: 0;
   background: transparent;
@@ -740,20 +742,23 @@
   cursor: pointer;
 }
 
-.cb-menu-button {
+.cb-menu button.cb-menu-button {
   padding: var(--size-2-1) var(--size-4-1);
   border-radius: var(--radius-s);
   color: var(--text-accent);
-  font-weight: var(--font-semibold);
 }
 
-.cb-menu-button:hover,
-.cb-menu-button[aria-expanded="true"] {
-  background: var(--background-modifier-hover);
+/* Flat: pointing at it changes the ink, never the surface. */
+.cb-menu button.cb-menu-button:hover,
+.cb-menu button.cb-menu-button:active,
+.cb-menu button.cb-menu-button[aria-expanded="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent-hover);
 }
 
-.cb-menu-button:focus-visible,
-.cb-menu-option:focus-visible {
+.cb-menu button.cb-menu-button:focus-visible,
+.cb-menu button.cb-menu-option:focus-visible {
   outline: 1px solid var(--background-modifier-border-focus);
   outline-offset: -1px;
 }
@@ -769,13 +774,14 @@
   gap: 2px;
   min-width: 8em;
   padding: var(--size-2-2);
-  background: var(--background-secondary);
+  /* Flat: the pane's own surface and a hairline, no elevation. */
+  background: var(--background-primary);
   border: 1px solid var(--cb-rail);
-  border-radius: var(--radius-m);
-  box-shadow: var(--shadow-s);
+  border-radius: var(--radius-s);
+  box-shadow: none;
 }
 
-.cb-menu-option {
+.cb-menu button.cb-menu-option {
   justify-content: flex-start;
   padding: var(--size-4-1) var(--size-4-2);
   border-radius: var(--radius-s);
@@ -784,14 +790,15 @@
   white-space: nowrap;
 }
 
-.cb-menu-option:hover {
-  background: var(--background-modifier-hover);
+.cb-menu button.cb-menu-option:hover,
+.cb-menu button.cb-menu-option:active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
 }
 
-.cb-menu-option.cb-menu-current {
-  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+.cb-menu button.cb-menu-option.cb-menu-current {
   color: var(--text-accent);
-  font-weight: var(--font-semibold);
 }
 
 .cb-context {
