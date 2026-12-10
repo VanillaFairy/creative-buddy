@@ -215,18 +215,6 @@ export function ChatSurface(props: {
               Stop
             </button>
           ) : null}
-          <select className="cb-quiet-control" value={props.model} onChange={(e) => callbacks.onModelChange(e.target.value)}>
-            {Object.entries(props.modelLabels).map(([id, label]) => (
-              <option key={id} value={id}>{label}</option>
-            ))}
-          </select>
-          {effort === null ? null : (
-            <select className="cb-quiet-control" value={effort} onChange={(e) => callbacks.onEffortChange(e.target.value as EffortLevel)}>
-              {levelsFor(props.model).map((level) => (
-                <option key={level} value={level}>{EFFORT_LABELS[level]}</option>
-              ))}
-            </select>
-          )}
         </div>
       </header>
       <div className="cb-chat-list" ref={listRef}>
@@ -341,6 +329,25 @@ export function ChatSurface(props: {
             the hand that sends. */}
         <button className="cb-send" onClick={send} disabled={draft.trim() === ""}>Send</button>
       </div>
+      <div className="cb-composer-bar">
+        <ControlMenu
+          name="Model"
+          value={props.model}
+          options={Object.entries(props.modelLabels)}
+          onPick={callbacks.onModelChange}
+        />
+        {effort === null ? null : (
+          <>
+            <span className="cb-composer-bar-label">Effort:</span>
+            <ControlMenu
+              name="Effort"
+              value={effort}
+              options={levelsFor(props.model).map((level) => [level, EFFORT_LABELS[level]])}
+              onPick={(level) => callbacks.onEffortChange(level as EffortLevel)}
+            />
+          </>
+        )}
+      </div>
       <PresetRow open={props.presetsOpen} openQuestions={props.openQuestions} callbacks={callbacks} />
     </div>
   );
@@ -397,6 +404,79 @@ function PresetRow({
             </button>
           ))
         : null}
+    </div>
+  );
+}
+
+/**
+ * A word that opens a short list above itself. Stands in for a native select,
+ * whose popup is drawn by the OS and ignores the theme.
+ */
+function ControlMenu(props: {
+  name: string;
+  value: string;
+  options: Array<[string, string]>;
+  onPick: (value: string) => void;
+}): React.JSX.Element {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const current = props.options.find(([id]) => id === props.value)?.[1] ?? props.value;
+
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent): void => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  const close = (): void => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  return (
+    <div
+      className="cb-menu"
+      ref={rootRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <button
+        ref={buttonRef}
+        className="cb-menu-button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${props.name}: ${current}`}
+        onClick={() => setOpen(!open)}
+      >
+        {current}
+      </button>
+      {open ? (
+        <div className="cb-menu-list" role="listbox" aria-label={props.name}>
+          {props.options.map(([id, label]) => (
+            <button
+              key={id}
+              role="option"
+              aria-selected={id === props.value}
+              className={`cb-menu-option${id === props.value ? " cb-menu-current" : ""}`}
+              autoFocus={id === props.value}
+              onClick={() => {
+                close();
+                if (id !== props.value) props.onPick(id);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

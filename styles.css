@@ -706,6 +706,94 @@
   border-radius: 1px;
 }
 
+/* ──────────────────────────────────────────────────────── composer bar ──── */
+
+/* Model, effort and context fill, under the box they govern. The values are
+   the vault's accent so the current choice reads at a glance; everything else
+   on the row stays quiet. */
+.cb-composer-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  font-family: var(--cb-hand);
+  font-size: var(--font-ui-small);
+}
+
+.cb-composer-bar-label {
+  margin-left: var(--size-4-2);
+  color: var(--cb-quiet);
+}
+
+.cb-menu {
+  position: relative;
+}
+
+.cb-menu-button,
+.cb-menu-option {
+  height: auto;
+  margin: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cb-menu-button {
+  padding: var(--size-2-1) var(--size-4-1);
+  border-radius: var(--radius-s);
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+
+.cb-menu-button:hover,
+.cb-menu-button[aria-expanded="true"] {
+  background: var(--background-modifier-hover);
+}
+
+.cb-menu-button:focus-visible,
+.cb-menu-option:focus-visible {
+  outline: 1px solid var(--background-modifier-border-focus);
+  outline-offset: -1px;
+}
+
+/* Opens upward: the bar sits at the foot of the pane, so there is no room below. */
+.cb-menu-list {
+  position: absolute;
+  bottom: calc(100% + var(--size-2-2));
+  left: 0;
+  z-index: var(--layer-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 8em;
+  padding: var(--size-2-2);
+  background: var(--background-secondary);
+  border: 1px solid var(--cb-rail);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+}
+
+.cb-menu-option {
+  justify-content: flex-start;
+  padding: var(--size-4-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  color: var(--cb-ink);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cb-menu-option:hover {
+  background: var(--background-modifier-hover);
+}
+
+.cb-menu-option.cb-menu-current {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+
 /* ───────────────────────────────────────────────────────────── presets ──── */
 
 /* Canned openings, under the box rather than over it. The composer is what you
