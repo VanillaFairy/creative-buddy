@@ -39,6 +39,13 @@ conversation is closed **or rebound to another graph** — see `src/agent`.
   text without adding or closing a `- [ ]` correctly leaves the panel alone —
   which also means anything new drawn from note content will look stale until it
   is added to that check.
+- The context ring's fill lives on the `Runtime`, never in `workspace.json`. It
+  is asked for after each turn's result, so a reloaded tab shows no ring until
+  its first turn ends. A reply that arrives after the handle was replaced is
+  dropped, because it describes the process that is gone.
+- The model and effort pickers are `ControlMenu` popovers, not native selects:
+  Obsidian can't theme a native select's popup. The mindmap's selects are still
+  native.
 
 ## DEPENDENCIES
 

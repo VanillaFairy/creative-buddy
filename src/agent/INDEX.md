@@ -38,6 +38,9 @@ rebound to another graph** — a surviving handle keeps writing into the old one
   archival copy of the original SKILL.md and still teaches the overturned
   `parent:`-is-truth model. Do not edit it, and do not read it as current
   behaviour.
+- `SdkQueryHandle` (`sdk-types.ts`) is a hand-kept subset of the SDK's query
+  object. Calling a new SDK method means adding it there and to both fakes in
+  `tests/agent-service.test.ts` (the session one and the `listModels` one).
 - `settingSources: []` does not isolate MCP. `strictMcpConfig: true` is a
   separate gate, and without it the user's own claude.ai connectors appear in
   the session's tool surface.
