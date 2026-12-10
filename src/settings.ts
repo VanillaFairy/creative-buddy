@@ -1,6 +1,6 @@
 import { App, PluginSettingTab, Notice, type SettingDefinitionItem } from "obsidian";
 import { execFile } from "node:child_process";
-import { DEFAULT_EFFORT, EFFORT_LABELS, EffortLevel, levelsFor } from "./agent/effort";
+import { EFFORT_LABELS, EffortLevel, levelsFor } from "./agent/effort";
 import type CreativeBuddyPlugin from "./main";
 
 export interface CreativeBuddySettings {
@@ -13,8 +13,8 @@ export interface CreativeBuddySettings {
 
 export const DEFAULT_SETTINGS: CreativeBuddySettings = {
   claudePath: "",
-  defaultModel: "sonnet",
-  defaultEffort: DEFAULT_EFFORT,
+  defaultModel: "opus",
+  defaultEffort: "medium",
   apiKeyOverride: "",
   openInMainTab: false,
 };
