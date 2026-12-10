@@ -52,11 +52,18 @@ export interface AgentServiceDeps {
   fileSize?: (absPath: string) => number | null;
 }
 
+export interface ContextFill {
+  usedTokens: number;
+  maxTokens: number;
+}
+
 export interface SessionHandle {
   sendUserMessage(text: string): void;
   interrupt(): Promise<void>;
   setModel(model: string): Promise<void>;
   setEffort(effort: EffortLevel): Promise<void>;
+  /** How full the context window is right now, as the CLI counts it. */
+  contextFill(): Promise<ContextFill>;
   sessionId(): string | null;
   done(): Promise<void>;
   dispose(): void;
@@ -248,6 +255,10 @@ export class AgentService {
       setEffort: async (effort) => {
         currentEffort = effort;
         await pushEffort();
+      },
+      contextFill: async () => {
+        const usage = await handle.getContextUsage();
+        return { usedTokens: usage.totalTokens, maxTokens: usage.maxTokens };
       },
       sessionId: () => currentSessionId,
       done: async () => {

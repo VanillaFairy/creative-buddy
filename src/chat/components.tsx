@@ -6,6 +6,8 @@ import { draggedHeight, heightBounds, pxLength } from "./composer-size";
 import { visiblePresets } from "./presets";
 import { anchoredScrollTop, bottomGap } from "./scroll-anchor";
 import { coerce, EFFORT_LABELS, EffortLevel, levelsFor } from "../agent/effort";
+import type { ContextFill } from "../agent/agent-service";
+import { fillPercent, fillTitle, fillTone } from "./context-fill";
 import {
   FolderOffer,
   PICKER_EMPTY,
@@ -97,6 +99,8 @@ export function ChatSurface(props: {
   modelLabels: Record<string, string>;
   /** The conversation's preference; the header shows what the model will honour. */
   effort: EffortLevel;
+  /** Null until this process has finished a turn and been asked. */
+  context: ContextFill | null;
   busy: boolean;
   status: string | null;
   items: TranscriptItem[];
@@ -347,6 +351,7 @@ export function ChatSurface(props: {
             />
           </>
         )}
+        {props.context === null ? null : <ContextRing fill={props.context} />}
       </div>
       <PresetRow open={props.presetsOpen} openQuestions={props.openQuestions} callbacks={callbacks} />
     </div>
@@ -478,6 +483,20 @@ function ControlMenu(props: {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ContextRing({ fill }: { fill: ContextFill }): React.JSX.Element {
+  const percent = fillPercent(fill);
+  return (
+    <span className={`cb-context cb-context-${fillTone(fill)}`} title={fillTitle(fill)}>
+      {/* pathLength 100 makes the dash length the percentage itself. */}
+      <svg className="cb-context-ring" viewBox="0 0 20 20" aria-hidden="true">
+        <circle className="cb-context-track" cx="10" cy="10" r="8" pathLength={100} />
+        <circle className="cb-context-arc" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${percent} 100`} />
+      </svg>
+      <span className="cb-context-percent">{percent}%</span>
+    </span>
   );
 }
 

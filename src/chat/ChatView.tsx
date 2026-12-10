@@ -2,7 +2,7 @@ import { ItemView, WorkspaceLeaf, Keymap, MarkdownRenderer, Notice, parseLinktex
 import * as React from "react";
 import { createRoot, Root } from "react-dom/client";
 import type CreativeBuddyPlugin from "../main";
-import { AgentService, SessionHandle } from "../agent/agent-service";
+import { AgentService, ContextFill, SessionHandle } from "../agent/agent-service";
 import { EffortLevel } from "../agent/effort";
 import type { CreativeBuddySettings } from "../settings";
 import { reduceTranscript, TranscriptEvent } from "./transcript";
@@ -68,6 +68,8 @@ interface Runtime {
   stopping: boolean;
   /** Pending wake-up for a message still inside its hold. See `wakeForQueue`. */
   holdTimer: number | null;
+  /** Asked for after every turn, so null until this process has finished one. */
+  context: ContextFill | null;
 }
 
 /**
@@ -190,6 +192,7 @@ export class ChatView extends ItemView {
       announced: undefined,
       stopping: false,
       holdTimer: null,
+      context: null,
     };
     this.runtimes.set(key, fresh);
     return fresh;
@@ -446,6 +449,17 @@ export class ChatView extends ItemView {
               isError: result.isError,
               resultText: result.resultText,
             });
+            const handle = runtime.handle;
+            handle
+              ?.contextFill()
+              .then((fill) => {
+                // A reply from a process that has since been replaced describes
+                // a conversation this tab no longer holds.
+                if (this.runtimes.get(key)?.handle !== handle) return;
+                runtime.context = fill;
+                this.render();
+              })
+              .catch((error) => console.debug("[creative-buddy] context usage:", error));
             // Last, so the next message lands under this turn's rule rather
             // than ahead of it.
             this.pump(key);
@@ -691,6 +705,7 @@ export class ChatView extends ItemView {
             model={session.model}
             modelLabels={this.plugin.modelLabels}
             effort={session.effort}
+            context={runtime.context}
             busy={runtime.busy}
             status={runtime.status}
             items={session.items}

@@ -794,6 +794,44 @@
   font-weight: var(--font-semibold);
 }
 
+.cb-context {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  margin-left: var(--size-4-2);
+  color: var(--cb-quiet);
+  cursor: default;
+}
+
+.cb-context-ring {
+  width: 1.1em;
+  height: 1.1em;
+  /* The arc starts at twelve o'clock and runs clockwise. */
+  transform: rotate(-90deg);
+}
+
+.cb-context-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.cb-context-track {
+  stroke: var(--cb-rail);
+}
+
+.cb-context-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.cb-context-warm {
+  color: var(--color-orange);
+}
+
+.cb-context-hot {
+  color: var(--color-red);
+}
+
 /* ───────────────────────────────────────────────────────────── presets ──── */
 
 /* Canned openings, under the box rather than over it. The composer is what you

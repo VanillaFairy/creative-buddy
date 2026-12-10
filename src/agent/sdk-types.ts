@@ -20,6 +20,7 @@ export interface SdkQueryHandle extends AsyncIterable<SdkMessage> {
   /** null clears the level, which is what a model without effort wants. */
   applyFlagSettings(settings: { effortLevel: EffortLevel | null }): Promise<void>;
   supportedModels(): Promise<ListedModel[]>;
+  getContextUsage(): Promise<{ totalTokens: number; maxTokens: number }>;
   close(): void;
 }
 

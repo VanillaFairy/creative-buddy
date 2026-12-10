@@ -21,6 +21,7 @@ function fakeQuery(script: SdkMessage[]) {
       setModel: vi.fn(async () => undefined),
       applyFlagSettings: vi.fn(async () => undefined),
       supportedModels: vi.fn(async () => []),
+      getContextUsage: vi.fn(async () => ({ totalTokens: 0, maxTokens: 0 })),
       close: vi.fn(),
     };
     captured.handle = handle;
@@ -425,6 +426,7 @@ describe("listModels", () => {
         setModel: vi.fn(async () => undefined),
         applyFlagSettings: vi.fn(async () => undefined),
         supportedModels: vi.fn(async () => rows),
+        getContextUsage: vi.fn(async () => ({ totalTokens: 0, maxTokens: 0 })),
         close: () => void (captured.closed = true),
       };
     };

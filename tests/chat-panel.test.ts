@@ -58,6 +58,7 @@ async function mount(record: string[], items: TranscriptItem[] = [], queued: Que
           model: "opus",
           modelLabels: FAMILY_NAMES,
           effort: "high",
+          context: null,
           busy,
           status: null,
           items,
