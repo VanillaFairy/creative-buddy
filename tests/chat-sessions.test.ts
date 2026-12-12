@@ -8,8 +8,10 @@ import {
   emptySession,
   highestApprovalSeq,
   openOn,
+  renameSession,
   replaceSession,
   restoreSessions,
+  sessionLabel,
   sharedGraphs,
 } from "../src/chat/sessions";
 import { DEFAULT_EFFORT } from "../src/agent/effort";
@@ -164,6 +166,37 @@ describe("replaceSession", () => {
   it("is a no-op for a key that has already been closed", () => {
     const list = listOf("A");
     expect(replaceSession(list, "gone", emptySession("gone", SEED)).sessions).toEqual(list.sessions);
+  });
+});
+
+describe("renameSession", () => {
+  const VAULT = "Vault";
+  const labelOf = (list: SessionList, i: number) => sessionLabel(list.sessions[i]!, VAULT);
+
+  it("shows the name you gave a tab, without stray whitespace", () => {
+    const list = renameSession(listOf("Games/Noir game", "B"), "t0", "  Plot holes ", VAULT);
+    expect(labelOf(list, 0)).toBe("Plot holes");
+    expect(labelOf(list, 1)).toBe("B");
+    // Opening rename and clicking away keeps the name as it was.
+    expect(labelOf(renameSession(list, "t0", "Plot holes", VAULT), 0)).toBe("Plot holes");
+  });
+
+  it("goes back to following the project when the name is blank or the one it shows anyway", () => {
+    const named = renameSession(listOf("Noir game"), "t0", "Plot holes", VAULT);
+    expect(labelOf(renameSession(named, "t0", "   ", VAULT), 0)).toBe("Noir game");
+
+    // Accepting "New chat" unchanged must not pin it: the tab still takes the
+    // project's name once one is picked.
+    const accepted = renameSession(listOf(null), "t0", "New chat", VAULT);
+    const bound = replaceSession(accepted, "t0", { ...accepted.sessions[0]!, graphDir: "Noir game" });
+    expect(labelOf(bound, 0)).toBe("Noir game");
+  });
+
+  it("keeps the name across a restart, and restores an older unnamed row as unnamed", () => {
+    const named = renameSession(listOf("Noir game"), "t0", "Plot holes", VAULT);
+    expect(sessionLabel(restoreSessions({ sessions: named.sessions }, SEED).sessions[0]!, VAULT)).toBe("Plot holes");
+    const old = restoreSessions({ sessions: [{ key: "t0", graphDir: "Noir game" }] }, SEED);
+    expect(sessionLabel(old.sessions[0]!, VAULT)).toBe("Noir game");
   });
 });
 

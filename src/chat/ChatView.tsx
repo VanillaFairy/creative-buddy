@@ -18,15 +18,17 @@ import {
   highestApprovalSeq,
   isPristine,
   openOn,
+  renameSession,
   replaceSession,
   restoreSessions,
+  sessionLabel,
   sharedGraphs,
 } from "./sessions";
 import { Outgoing, Queued, advance, cancelAll, msUntilSendable, remove, setCanceled } from "./queue";
 import { restorePresetsOpen } from "./presets";
 import { noteAnnouncement } from "./note-context";
 import { noteLinktext } from "./links";
-import { projectName, tabTitle } from "../view-title";
+import { tabTitle } from "../view-title";
 import { folderOffer, pickerHint, projectRows } from "../project-list";
 import { resolveTarget, targetPathOf, vaultRelative } from "../agent/permissions";
 import { CHAT_ICON } from "../icons";
@@ -102,14 +104,7 @@ export class ChatView extends ItemView {
 
   getState(): Record<string, unknown> {
     return {
-      sessions: this.list.sessions.map((s) => ({
-        key: s.key,
-        graphDir: s.graphDir,
-        model: s.model,
-        effort: s.effort,
-        sessionId: s.sessionId,
-        items: s.items,
-      })),
+      sessions: this.list.sessions,
       active: this.list.active,
       presetsOpen: this.presetsShown,
     };
@@ -331,6 +326,12 @@ export class ChatView extends ItemView {
     if (next === this.list) return; // the last conversation stays
     if (doomed !== undefined) this.disposeRuntime(doomed.key);
     this.list = next;
+    this.app.workspace.requestSaveLayout();
+    this.render();
+  }
+
+  private renameTab(key: string, name: string): void {
+    this.list = renameSession(this.list, key, name, this.app.vault.getName());
     this.app.workspace.requestSaveLayout();
     this.render();
   }
@@ -672,7 +673,7 @@ export class ChatView extends ItemView {
     const vaultName = this.app.vault.getName();
     const tabs: ChatTab[] = this.list.sessions.map((session) => ({
       key: session.key,
-      label: projectName(session.graphDir, vaultName) ?? "New chat",
+      label: sessionLabel(session, vaultName),
       shared: session.graphDir !== null && shared.has(session.graphDir),
       busy: this.runtimes.get(session.key)?.busy === true,
     }));
@@ -688,6 +689,7 @@ export class ChatView extends ItemView {
         active={this.list.active}
         onSelectTab={(index) => this.selectTab(index)}
         onCloseTab={(index) => this.closeTab(index)}
+        onRenameTab={(key, name) => this.renameTab(key, name)}
         onNewTab={() => this.newTab()}
       >
         {session.graphDir === null ? (

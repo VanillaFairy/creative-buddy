@@ -52,9 +52,11 @@ export function ChatPanel(props: {
   active: number;
   onSelectTab: (index: number) => void;
   onCloseTab: (index: number) => void;
+  onRenameTab: (key: string, name: string) => void;
   onNewTab: () => void;
   children: React.ReactNode;
 }): React.JSX.Element {
+  const [renaming, setRenaming] = React.useState<string | null>(null);
   return (
     <div className="cb-panel">
       <div className="cb-tabs">
@@ -63,24 +65,44 @@ export function ChatPanel(props: {
         <div className="cb-tabs-scroll" role="tablist">
         {props.tabs.map((tab, i) => (
           <div key={tab.key} className={`cb-tab${i === props.active ? " cb-tab-active" : ""}`}>
-            <button
-              className="cb-tab-pick"
-              role="tab"
-              aria-selected={i === props.active}
-              onClick={() => props.onSelectTab(i)}
-            >
-              {tab.busy ? <span className="cb-tab-busy" aria-label="working" /> : null}
-              <span className="cb-tab-label">{tab.label}</span>
-              {tab.shared ? (
-                <span className="cb-tab-shared" title="Another conversation is bound to this graph — last write wins.">⚠</span>
-              ) : null}
-            </button>
-            {/* No close on the last tab: a panel always holds one conversation. */}
-            {props.tabs.length > 1 ? (
-              <button className="cb-tab-close" aria-label={`Close ${tab.label}`} onClick={() => props.onCloseTab(i)}>
-                ×
-              </button>
-            ) : null}
+            {renaming === tab.key ? (
+              <TabRename
+                label={tab.label}
+                onDone={(name) => {
+                  setRenaming(null);
+                  if (name !== null) props.onRenameTab(tab.key, name);
+                }}
+              />
+            ) : (
+              <>
+                <button
+                  className="cb-tab-pick"
+                  role="tab"
+                  aria-selected={i === props.active}
+                  onClick={() => props.onSelectTab(i)}
+                >
+                  {tab.busy ? <span className="cb-tab-busy" aria-label="working" /> : null}
+                  <span className="cb-tab-label">{tab.label}</span>
+                  {tab.shared ? (
+                    <span className="cb-tab-shared" title="Another conversation is bound to this graph — last write wins.">⚠</span>
+                  ) : null}
+                </button>
+                <button
+                  className="cb-tab-tool cb-tab-edit"
+                  aria-label={`Rename ${tab.label}`}
+                  title="Rename"
+                  onClick={() => setRenaming(tab.key)}
+                >
+                  <Glyph name="pencil" />
+                </button>
+                {/* No close on the last tab: a panel always holds one conversation. */}
+                {props.tabs.length > 1 ? (
+                  <button className="cb-tab-tool cb-tab-close" aria-label={`Close ${tab.label}`} onClick={() => props.onCloseTab(i)}>
+                    ×
+                  </button>
+                ) : null}
+              </>
+            )}
           </div>
         ))}
         </div>
@@ -90,6 +112,72 @@ export function ChatPanel(props: {
       </div>
       {props.children}
     </div>
+  );
+}
+
+/**
+ * Clicking away keeps the name, the way renaming a file in Obsidian does.
+ * Nothing is written until a name is kept, so discarding has nothing to undo.
+ */
+function TabRename(props: { label: string; onDone: (name: string | null) => void }): React.JSX.Element {
+  const [draft, setDraft] = React.useState(props.label);
+  // Enter or a button, then the blur as the input unmounts: one edit, one answer.
+  const done = React.useRef(false);
+  const finish = (name: string | null): void => {
+    if (done.current) return;
+    done.current = true;
+    props.onDone(name);
+  };
+  // Pressing a button would blur the input first, and the blur would keep the
+  // name before Discard ever got its click.
+  const keepFocus = (e: React.MouseEvent): void => e.preventDefault();
+  return (
+    <>
+      <input
+        className="cb-tab-input"
+        aria-label="Conversation name"
+        autoFocus
+        value={draft}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => finish(draft)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            finish(draft);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            finish(null);
+          }
+        }}
+      />
+      <button className="cb-tab-tool" aria-label="Keep name" title="Keep (Enter)" onMouseDown={keepFocus} onClick={() => finish(draft)}>
+        <Glyph name="check" />
+      </button>
+      <button className="cb-tab-tool" aria-label="Discard" title="Discard (Escape)" onMouseDown={keepFocus} onClick={() => finish(null)}>
+        <Glyph name="cross" />
+      </button>
+    </>
+  );
+}
+
+const GLYPHS = {
+  pencil: [
+    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+    "m15 5 4 4",
+  ],
+  check: ["M20 6 9 17l-5-5"],
+  cross: ["M18 6 6 18", "m6 6 12 12"],
+};
+
+function Glyph(props: { name: keyof typeof GLYPHS }): React.JSX.Element {
+  return (
+    <svg className="cb-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      {GLYPHS[props.name].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
   );
 }
 

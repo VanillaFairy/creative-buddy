@@ -1,6 +1,7 @@
 import { asLevel, EffortLevel } from "../agent/effort";
 import { asFamily } from "../agent/models";
 import { TranscriptItem } from "./transcript";
+import { projectName } from "../view-title";
 
 /**
  * A chat panel holds several conversations behind its own tab strip, the way
@@ -14,6 +15,8 @@ export interface ChatSession {
   /** Stable across restarts, so live per-session state can be keyed on it. */
   key: string;
   graphDir: string | null;
+  /** A name you gave the tab. Null shows the project's name instead. */
+  title: string | null;
   model: string;
   /** Kept even on a model with no effort, so switching back restores it. */
   effort: EffortLevel;
@@ -35,7 +38,27 @@ export interface SessionList {
 }
 
 export function emptySession(key: string, seed: SessionSeed, graphDir: string | null = null): ChatSession {
-  return { key, graphDir, model: seed.model, effort: seed.effort, sessionId: null, items: [] };
+  return { key, graphDir, title: null, model: seed.model, effort: seed.effort, sessionId: null, items: [] };
+}
+
+function defaultLabel(session: ChatSession, vaultName: string): string {
+  return projectName(session.graphDir, vaultName) ?? "New chat";
+}
+
+export function sessionLabel(session: ChatSession, vaultName: string): string {
+  return session.title ?? defaultLabel(session, vaultName);
+}
+
+/**
+ * A blank name, or the one the tab shows anyway, clears the title — so a "New
+ * chat" tab accepted unchanged still takes its project's name once one is picked.
+ */
+export function renameSession(list: SessionList, key: string, name: string, vaultName: string): SessionList {
+  const session = list.sessions.find((s) => s.key === key);
+  if (session === undefined) return list;
+  const trimmed = name.trim();
+  const title = trimmed === "" || trimmed === defaultLabel(session, vaultName) ? null : trimmed;
+  return replaceSession(list, key, { ...session, title });
 }
 
 /**
@@ -146,6 +169,7 @@ function restoreSession(raw: unknown, seed: SessionSeed, fallbackKey: string): C
   return {
     key: typeof row["key"] === "string" && row["key"] !== "" ? row["key"] : fallbackKey,
     graphDir: typeof row["graphDir"] === "string" ? row["graphDir"] : null,
+    title: typeof row["title"] === "string" && row["title"].trim() !== "" ? row["title"] : null,
     model: typeof row["model"] === "string" ? asFamily(row["model"]) : seed.model,
     // A panel written before effort existed has none, and workspace.json is a
     // file anyone can edit, so the stored value is read rather than trusted.

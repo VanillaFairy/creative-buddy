@@ -175,10 +175,10 @@
   animation: cb-breathe 1.6s ease-in-out infinite;
 }
 
-/* Revealed on hover like any tab strip, but also on keyboard focus — otherwise
-   there is no way to reach it without a pointer. */
-.cb-tabs .cb-tab-close {
+.cb-tabs .cb-tab-tool {
   flex: none;
+  display: flex;
+  align-items: center;
   height: auto;
   margin: 0;
   padding: 0 var(--size-4-1);
@@ -190,19 +190,46 @@
   font-size: var(--font-ui-small);
   line-height: 1;
   cursor: pointer;
+}
+
+/* Revealed on hover like any tab strip, but also on keyboard focus — otherwise
+   there is no way to reach them without a pointer. */
+.cb-tabs .cb-tab-close,
+.cb-tabs .cb-tab-edit {
   opacity: 0;
   transition: opacity 100ms ease;
 }
 
 .cb-tab:hover .cb-tab-close,
-.cb-tabs .cb-tab-close:focus-visible {
+.cb-tab:hover .cb-tab-edit,
+.cb-tabs .cb-tab-tool:focus-visible {
   opacity: 1;
 }
 
-.cb-tabs .cb-tab-close:hover {
+.cb-tabs .cb-tab-tool:hover {
   background: none;
   box-shadow: none;
   color: var(--cb-ink);
+}
+
+.cb-glyph {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cb-tabs .cb-tab-input {
+  width: 12em;
+  height: auto;
+  margin: var(--size-2-1) var(--size-2-2);
+  padding: 0 var(--size-2-3);
+  font-family: var(--cb-hand);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
 }
 
 .cb-tabs .cb-tab-new {
