@@ -9,6 +9,7 @@ import {
   highestApprovalSeq,
   openOn,
   renameSession,
+  reopenSession,
   replaceSession,
   restoreSessions,
   sessionLabel,
@@ -166,6 +167,27 @@ describe("replaceSession", () => {
   it("is a no-op for a key that has already been closed", () => {
     const list = listOf("A");
     expect(replaceSession(list, "gone", emptySession("gone", SEED)).sessions).toEqual(list.sessions);
+  });
+});
+
+describe("reopenSession", () => {
+  const closed = { ...emptySession("t0", SEED, "Old"), sessionId: "old", items: [{ kind: "user", text: "hi" }] as TranscriptItem[] };
+
+  it("takes the place of the tab you are on when nothing was said in it, under a fresh key", () => {
+    const list = activate(listOf("A", "B"), 1);
+    const next = reopenSession(list, closed);
+    expect(next.sessions.map((s) => s.graphDir)).toEqual(["A", "Old"]);
+    expect(next.active).toBe(1);
+    expect(next.sessions.map((s) => s.key)).toEqual(["t0", "t2"]);
+    expect(addSession(next, SEED).sessions[2]!.key).toBe("t3");
+  });
+
+  it("opens beside the tab you are on when that one is in use, and focuses it", () => {
+    const list = listOf("A", "B");
+    const inUse = replaceSession(list, "t0", { ...list.sessions[0]!, items: closed.items });
+    const next = reopenSession(inUse, closed);
+    expect(next.sessions.map((s) => s.graphDir)).toEqual(["A", "B", "Old"]);
+    expect(activeSession(next)).toMatchObject({ sessionId: "old", key: "t2" });
   });
 });
 

@@ -1,10 +1,11 @@
-import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { GraphModel } from "./graph/graph-model";
 import { CreativeBuddySettings, DEFAULT_SETTINGS, CreativeBuddySettingTab } from "./settings";
 import { asFamily, FAMILY_NAMES, modelLabels } from "./agent/models";
 import { AgentService } from "./agent/agent-service";
 import { findClaudeExecutable } from "./claude-locator";
-import { ChatView, CHAT_VIEW_TYPE } from "./chat/ChatView";
+import { ChatView, CHAT_VIEW_TYPE, seedFrom } from "./chat/ChatView";
+import { HistoryEntry, restoreHistory } from "./chat/history";
 import { MindmapView, MINDMAP_VIEW_TYPE } from "./mindmap/MindmapView";
 import { countOpenQuestions } from "./open-questions";
 import { charterEdit } from "./project-list";
@@ -19,6 +20,58 @@ export default class CreativeBuddyPlugin extends Plugin {
   /** Bare family names until the CLI has said which version each one runs. */
   modelLabels: Record<string, string> = { ...FAMILY_NAMES };
   private modelLabelListeners = new Set<() => void>();
+  /** Closed conversations, newest first, shared by every chat panel. */
+  history: HistoryEntry[] = [];
+  private historyListeners = new Set<() => void>();
+  private historyWrite: Promise<void> = Promise.resolve();
+  /** Set when history.json could not be read or moved aside: writing would destroy it. */
+  private historyFrozen = false;
+
+  /** Runs cb whenever history changes. Returns a disposer for Component.register. */
+  onHistory(cb: () => void): () => void {
+    this.historyListeners.add(cb);
+    return () => void this.historyListeners.delete(cb);
+  }
+
+  setHistory(next: HistoryEntry[]): void {
+    this.history = next;
+    for (const cb of this.historyListeners) cb();
+    if (this.historyFrozen) return;
+    // One write at a time, each saving whatever history is current when its turn comes.
+    this.historyWrite = this.historyWrite
+      .then(() => this.app.vault.adapter.write(this.historyPath(), JSON.stringify({ entries: this.history })))
+      .catch((err: unknown) => {
+        console.error("Creative Buddy: saving history.json failed", err);
+        new Notice("Creative Buddy could not save its closed conversations.");
+      });
+  }
+
+  private historyPath(): string {
+    return normalizePath(`${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/history.json`);
+  }
+
+  private async loadHistory(): Promise<void> {
+    const adapter = this.app.vault.adapter;
+    const path = this.historyPath();
+    try {
+      if (!(await adapter.exists(path))) return;
+      const raw: unknown = JSON.parse(await adapter.read(path));
+      if (!Array.isArray((raw as { entries?: unknown } | null)?.entries)) throw new Error("no entries list");
+      this.history = restoreHistory(raw, seedFrom(this.settings));
+    } catch (err) {
+      // Never overwritten: the next tab you close would otherwise replace every
+      // conversation in it with just that one.
+      console.error("Creative Buddy: reading history.json failed", err);
+      const aside = path.replace(/\.json$/, `.broken-${Date.now()}.json`);
+      try {
+        await adapter.rename(path, aside);
+        new Notice(`Creative Buddy could not read its closed conversations; the file was kept as ${aside}.`);
+      } catch {
+        this.historyFrozen = true;
+        new Notice(`Creative Buddy could not read ${path}. Closed conversations will not be saved until it is fixed or removed.`, 0);
+      }
+    }
+  }
 
   /** Runs cb whenever modelLabels changes. Returns a disposer for Component.register. */
   onModelLabels(cb: () => void): () => void {
@@ -45,6 +98,7 @@ export default class CreativeBuddyPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    await this.loadHistory();
     this.addSettingTab(new CreativeBuddySettingTab(this.app, this));
     registerIcons();
 

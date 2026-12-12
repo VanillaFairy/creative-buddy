@@ -125,6 +125,22 @@ export function openOn(list: SessionList, graphDir: string, seed: SessionSeed): 
   return replaceSession(list, target.key, { ...target, graphDir });
 }
 
+/**
+ * Bring a closed conversation back. It takes the place of the tab you are on
+ * when nothing has been said there yet, and opens beside it otherwise. Either
+ * way it gets a fresh key: the one it closed under may have been reissued.
+ */
+export function reopenSession(list: SessionList, session: ChatSession): SessionList {
+  const reopened = { ...session, key: `t${list.seq}` };
+  const seq = list.seq + 1;
+  const current = activeSession(list);
+  if (current.items.length === 0) {
+    const at = list.sessions.indexOf(current);
+    return { sessions: list.sessions.map((s, i) => (i === at ? reopened : s)), active: at, seq };
+  }
+  return { sessions: [...list.sessions, reopened], active: list.sessions.length, seq };
+}
+
 export function activeSession(list: SessionList): ChatSession {
   // The list is never empty, but an index out of step with it would otherwise
   // crash the whole panel rather than one tab.
@@ -163,7 +179,7 @@ function isLegacyPanel(state: Record<string, unknown>): boolean {
   return "graphDir" in state || "items" in state || "sessionId" in state;
 }
 
-function restoreSession(raw: unknown, seed: SessionSeed, fallbackKey: string): ChatSession {
+export function restoreSession(raw: unknown, seed: SessionSeed, fallbackKey: string): ChatSession {
   const row = (raw ?? {}) as Record<string, unknown>;
   const items = Array.isArray(row["items"]) ? (row["items"] as TranscriptItem[]) : [];
   return {

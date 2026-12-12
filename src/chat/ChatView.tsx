@@ -19,11 +19,13 @@ import {
   isPristine,
   openOn,
   renameSession,
+  reopenSession,
   replaceSession,
   restoreSessions,
   sessionLabel,
   sharedGraphs,
 } from "./sessions";
+import { archive, forget, historyRow } from "./history";
 import { Outgoing, Queued, advance, cancelAll, msUntilSendable, remove, setCanceled } from "./queue";
 import { restorePresetsOpen } from "./presets";
 import { noteAnnouncement } from "./note-context";
@@ -34,7 +36,7 @@ import { resolveTarget, targetPathOf, vaultRelative } from "../agent/permissions
 import { CHAT_ICON } from "../icons";
 
 /** What a new conversation in this panel starts as. */
-function seedFrom(settings: CreativeBuddySettings): SessionSeed {
+export function seedFrom(settings: CreativeBuddySettings): SessionSeed {
   return { model: settings.defaultModel, effort: settings.defaultEffort };
 }
 
@@ -147,6 +149,7 @@ export class ChatView extends ItemView {
       }),
     );
     this.register(this.plugin.onModelLabels(() => this.render()));
+    this.register(this.plugin.onHistory(() => this.render()));
     this.registerEvent(this.app.workspace.on("layout-change", () => this.render()));
     // Which note you are reading, from both directions: another note in the same
     // pane, and another pane. Clicking into this panel does not change the active
@@ -324,10 +327,25 @@ export class ChatView extends ItemView {
     const doomed = this.list.sessions[index];
     const next = closeSession(this.list, index);
     if (next === this.list) return; // the last conversation stays
-    if (doomed !== undefined) this.disposeRuntime(doomed.key);
+    if (doomed !== undefined) {
+      this.disposeRuntime(doomed.key);
+      this.plugin.setHistory(archive(this.plugin.history, doomed, crypto.randomUUID(), Date.now()));
+    }
     this.list = next;
     this.app.workspace.requestSaveLayout();
     this.render();
+  }
+
+  private reopen(id: string): void {
+    const entry = this.plugin.history.find((e) => e.id === id);
+    if (entry === undefined) return;
+    const replaced = activeSession(this.list);
+    this.list = reopenSession(this.list, entry.session);
+    if (!this.list.sessions.includes(replaced)) this.disposeRuntime(replaced.key);
+    const opened = activeSession(this.list);
+    this.runtime(opened.key).approvalSeq = highestApprovalSeq(opened.items);
+    this.app.workspace.requestSaveLayout();
+    this.plugin.setHistory(forget(this.plugin.history, id));
   }
 
   private renameTab(key: string, name: string): void {
@@ -690,6 +708,9 @@ export class ChatView extends ItemView {
         onSelectTab={(index) => this.selectTab(index)}
         onCloseTab={(index) => this.closeTab(index)}
         onRenameTab={(key, name) => this.renameTab(key, name)}
+        history={this.plugin.history.map((entry) => historyRow(entry, vaultName))}
+        onReopen={(id) => this.reopen(id)}
+        onForget={(id) => this.plugin.setHistory(forget(this.plugin.history, id))}
         onNewTab={() => this.newTab()}
       >
         {session.graphDir === null ? (

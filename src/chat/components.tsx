@@ -8,6 +8,7 @@ import { anchoredScrollTop, bottomGap } from "./scroll-anchor";
 import { coerce, EFFORT_LABELS, EffortLevel, levelsFor } from "../agent/effort";
 import type { ContextFill } from "../agent/agent-service";
 import { fillPercent, fillTitle, fillTone } from "./context-fill";
+import type { HistoryRow } from "./history";
 import {
   FolderOffer,
   PICKER_EMPTY,
@@ -53,6 +54,9 @@ export function ChatPanel(props: {
   onSelectTab: (index: number) => void;
   onCloseTab: (index: number) => void;
   onRenameTab: (key: string, name: string) => void;
+  history: HistoryRow[];
+  onReopen: (id: string) => void;
+  onForget: (id: string) => void;
   onNewTab: () => void;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -60,6 +64,7 @@ export function ChatPanel(props: {
   return (
     <div className="cb-panel">
       <div className="cb-tabs">
+        <HistoryMenu rows={props.history} onReopen={props.onReopen} onForget={props.onForget} />
         {/* The tabs scroll, the "+" does not — an action that leaves the panel
             when you open enough conversations is not an action. */}
         <div className="cb-tabs-scroll" role="tablist">
@@ -111,6 +116,78 @@ export function ChatPanel(props: {
         </button>
       </div>
       {props.children}
+    </div>
+  );
+}
+
+/**
+ * Closed conversations, newest first. Picking one brings it back as a tab;
+ * the cross throws it away for good.
+ */
+function HistoryMenu(props: {
+  rows: HistoryRow[];
+  onReopen: (id: string) => void;
+  onForget: (id: string) => void;
+}): React.JSX.Element {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent): void => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    // On the document, in capture: deleting a row drops focus to the body, and
+    // an open list must not let Escape through to stop a running turn.
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="cb-history" ref={rootRef}>
+      <button
+        className="cb-tab-tool cb-history-button"
+        aria-label="Closed conversations"
+        title="Closed conversations"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Glyph name="history" />
+      </button>
+      {open ? (
+        <div className="cb-history-list" role="list" aria-label="Closed conversations">
+          {props.rows.length === 0 ? <div className="cb-history-empty">Tabs you close land here.</div> : null}
+          {props.rows.map((row) => (
+            <div key={row.id} className="cb-history-row" role="listitem">
+              <button
+                className="cb-history-pick"
+                onClick={() => {
+                  setOpen(false);
+                  props.onReopen(row.id);
+                }}
+              >
+                <span className="cb-history-label">{row.label}</span>
+                <span className="cb-history-detail">
+                  {row.project === null ? "" : `${row.project} · `}
+                  {new Date(row.closedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                </span>
+              </button>
+              <button className="cb-tab-tool cb-history-forget" aria-label={`Delete ${row.label}`} title="Delete for good" onClick={() => props.onForget(row.id)}>
+                <Glyph name="cross" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -169,6 +246,7 @@ const GLYPHS = {
   ],
   check: ["M20 6 9 17l-5-5"],
   cross: ["M18 6 6 18", "m6 6 12 12"],
+  history: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M12 7v5l4 2"],
 };
 
 function Glyph(props: { name: keyof typeof GLYPHS }): React.JSX.Element {
