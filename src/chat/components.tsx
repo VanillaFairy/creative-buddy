@@ -422,16 +422,6 @@ export function ChatSurface(props: {
 
   return (
     <div className="cb-chat">
-      <header className="cb-chat-header">
-        <div className="cb-chat-controls">
-          {running ? (
-            <button className="cb-quiet-control cb-stop" title="Stop this turn (Escape)" onClick={() => callbacks.onInterrupt()}>
-              <span className="cb-stop-glyph" aria-hidden="true" />
-              Stop
-            </button>
-          ) : null}
-        </div>
-      </header>
       <div className="cb-chat-list" ref={listRef}>
         {props.items.length === 0 ? (
           <p className="cb-chat-empty">
@@ -447,7 +437,16 @@ export function ChatSurface(props: {
       </div>
       {/* Under the last thing said and over the box you type in, where the eye
           already is after sending. */}
-      {props.busy ? <p className="cb-chat-status">{props.status ?? "thinking…"}</p> : null}
+      {running ? (
+        <div className="cb-chat-controls">
+          <span className="cb-chat-status">{props.status ?? "thinking…"}</span>
+          {/* Beside the status, because the status is the thing it stops. */}
+          <button className="cb-quiet-control cb-stop" title="Stop this turn (Escape)" onClick={() => callbacks.onInterrupt()}>
+            <span className="cb-stop-glyph" aria-hidden="true" />
+            Stop
+          </button>
+        </div>
+      ) : null}
       {/* Only while there is a turn to wait for. A message inside its own hold
           is waiting on the clock, not on the model, and says so by being gone
           again half a second later. */}

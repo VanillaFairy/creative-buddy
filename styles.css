@@ -361,23 +361,20 @@
   gap: var(--size-4-2);
 }
 
-/* No rule of its own: the tab strip's border sits directly above it, and two
-   hairlines a row apart read as a box nobody asked for. */
-.cb-chat-header {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-}
-
+/* min-width:0 because a flex item defaults to min-width:auto, which pins it to
+   its content width — without it the status text never yields and the button
+   next to it gets clipped off the end of a narrow pane. */
 .cb-chat-controls {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--size-4-1);
   margin-left: auto;
+  min-width: 0;
 }
 
-/* A bar that is always on screen should not be always shouting. The controls
-   sit flat until pointed at, which is also when their affordance is needed. */
+/* Flat until pointed at, which is also when their affordance is needed: the
+   status beside them is what should catch the eye. */
 .cb-chat-controls .cb-quiet-control {
   flex: none;
   height: auto;
@@ -414,9 +411,8 @@
 
 /* Live status reads in the accent because it is happening rather than available. */
 .cb-chat-status {
-  flex: none;
-  margin: 0;
-  padding-left: var(--size-4-3);
+  flex: 0 8 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--cb-live);
