@@ -91,7 +91,16 @@ export function ChatPanel(props: {
                   onClick={() => props.onSelectTab(i)}
                 >
                   {tab.busy ? <span className="cb-tab-busy" aria-label="working" /> : null}
-                  <span className="cb-tab-label">{tab.label}</span>
+                  {/* Checked on each hover: the tab's width and its name both change. */}
+                  <span
+                    className="cb-tab-label"
+                    onMouseEnter={(e) => {
+                      const el = e.currentTarget;
+                      el.title = el.scrollWidth > el.clientWidth ? tab.label : "";
+                    }}
+                  >
+                    {tab.label}
+                  </span>
                   {tab.shared ? (
                     <span className="cb-tab-shared" title="Another conversation is bound to this graph — last write wins.">⚠</span>
                   ) : null}
