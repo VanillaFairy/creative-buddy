@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { AgentService } from "../../src/agent/agent-service";
 import { findClaudeExecutable } from "../../src/claude-locator";
+import { TITLE_MAX, TITLE_SYSTEM_PROMPT, cleanTitle, titleExcerpt } from "../../src/chat/tab-title";
 
 describe("live smoke (requires a logged-in Claude Code install)", () => {
   it("runs one haiku turn in a scratch vault on subscription auth", async () => {
@@ -92,4 +93,18 @@ describe("live smoke (requires a logged-in Claude Code install)", () => {
     expect(init?.tools.filter((t) => t.startsWith("mcp__"))).toEqual([]);
     fs.rmSync(root, { recursive: true, force: true });
   }, 180_000);
+
+  it("names a conversation in one toolless haiku turn", async () => {
+    const claudePath = findClaudeExecutable({ platform: process.platform, env: process.env as Record<string, string | undefined> }, fs.existsSync);
+    expect(claudePath, "claude executable not found — install Claude Code").not.toBeNull();
+    const excerpt = titleExcerpt([
+      { kind: "user", text: "I want to design the heist chapter of my noir detective game." },
+      { kind: "assistant", markdown: "Who is the inside man at the casino, and what does he owe the detective?", streaming: false },
+    ])!;
+    const reply = await new AgentService().complete({ claudePath: claudePath!, model: "haiku", systemPrompt: TITLE_SYSTEM_PROMPT, prompt: excerpt });
+    const title = cleanTitle(reply);
+    console.log("[title] reply:", JSON.stringify(reply), "→", JSON.stringify(title));
+    expect(title.length).toBeGreaterThan(0);
+    expect(title.length).toBeLessThanOrEqual(TITLE_MAX);
+  }, 120_000);
 });

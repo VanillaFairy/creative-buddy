@@ -42,6 +42,8 @@ export interface ChatTab {
   /** Another conversation is bound to the same graph — last write wins. */
   shared: boolean;
   busy: boolean;
+  /** The conversation holds something a title could be drawn from. */
+  nameable: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export function ChatPanel(props: {
   onSelectTab: (index: number) => void;
   onCloseTab: (index: number) => void;
   onRenameTab: (key: string, name: string) => void;
+  onSuggestTitle: (key: string) => Promise<string | null>;
   history: HistoryRow[];
   onReopen: (id: string) => void;
   onForget: (id: string) => void;
@@ -73,6 +76,7 @@ export function ChatPanel(props: {
             {renaming === tab.key ? (
               <TabRename
                 label={tab.label}
+                suggest={tab.nameable ? () => props.onSuggestTitle(tab.key) : null}
                 onDone={(name) => {
                   setRenaming(null);
                   if (name !== null) props.onRenameTab(tab.key, name);
@@ -196,14 +200,31 @@ function HistoryMenu(props: {
  * Clicking away keeps the name, the way renaming a file in Obsidian does.
  * Nothing is written until a name is kept, so discarding has nothing to undo.
  */
-function TabRename(props: { label: string; onDone: (name: string | null) => void }): React.JSX.Element {
+function TabRename(props: {
+  label: string;
+  /** Null while the conversation holds nothing to name. Resolves null when naming failed. */
+  suggest: (() => Promise<string | null>) | null;
+  onDone: (name: string | null) => void;
+}): React.JSX.Element {
   const [draft, setDraft] = React.useState(props.label);
+  const [suggesting, setSuggesting] = React.useState(false);
   // Enter or a button, then the blur as the input unmounts: one edit, one answer.
   const done = React.useRef(false);
   const finish = (name: string | null): void => {
     if (done.current) return;
     done.current = true;
     props.onDone(name);
+  };
+  // The suggestion only fills the input: the edit stays open for Keep or Discard.
+  // One that lands after the edit closed has nowhere to go and is dropped.
+  const suggest = (): void => {
+    if (props.suggest === null || suggesting) return;
+    setSuggesting(true);
+    void props.suggest().then((title) => {
+      if (done.current) return;
+      setSuggesting(false);
+      if (title !== null) setDraft(title);
+    });
   };
   // Pressing a button would blur the input first, and the blur would keep the
   // name before Discard ever got its click.
@@ -229,6 +250,16 @@ function TabRename(props: { label: string; onDone: (name: string | null) => void
           }
         }}
       />
+      <button
+        className="cb-tab-tool"
+        aria-label={suggesting ? "Suggesting a name" : "Suggest a name"}
+        title={props.suggest === null ? "Nothing to name yet" : suggesting ? "Suggesting…" : "Suggest a name"}
+        disabled={props.suggest === null}
+        onMouseDown={keepFocus}
+        onClick={suggest}
+      >
+        <Glyph name={suggesting ? "spinner" : "wand"} />
+      </button>
       <button className="cb-tab-tool" aria-label="Keep name" title="Keep (Enter)" onMouseDown={keepFocus} onClick={() => finish(draft)}>
         <Glyph name="check" />
       </button>
@@ -245,13 +276,24 @@ const GLYPHS = {
     "m15 5 4 4",
   ],
   check: ["M20 6 9 17l-5-5"],
+  wand: [
+    "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72",
+    "m14 7 3 3",
+    "M5 6v4",
+    "M19 14v4",
+    "M10 2v2",
+    "M7 8H3",
+    "M21 16h-4",
+    "M11 3H9",
+  ],
+  spinner: ["M21 12a9 9 0 1 1-6.219-8.56"],
   cross: ["M18 6 6 18", "m6 6 12 12"],
   history: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M12 7v5l4 2"],
 };
 
 function Glyph(props: { name: keyof typeof GLYPHS }): React.JSX.Element {
   return (
-    <svg className="cb-glyph" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={`cb-glyph cb-glyph-${props.name}`} viewBox="0 0 24 24" aria-hidden="true">
       {GLYPHS[props.name].map((d) => (
         <path key={d} d={d} />
       ))}

@@ -28,6 +28,7 @@ import {
 import { archive, forget, historyRow } from "./history";
 import { Outgoing, Queued, advance, cancelAll, msUntilSendable, remove, setCanceled } from "./queue";
 import { restorePresetsOpen } from "./presets";
+import { TITLE_SYSTEM_PROMPT, cleanTitle, titleExcerpt } from "./tab-title";
 import { noteAnnouncement } from "./note-context";
 import { noteLinktext } from "./links";
 import { tabTitle } from "../view-title";
@@ -352,6 +353,32 @@ export class ChatView extends ItemView {
     this.list = renameSession(this.list, key, name, this.app.vault.getName());
     this.app.workspace.requestSaveLayout();
     this.render();
+  }
+
+  /** A short title for the conversation, from Haiku. Null, after saying why, when there is none. */
+  private async suggestTitle(key: string): Promise<string | null> {
+    const excerpt = titleExcerpt(this.list.sessions.find((s) => s.key === key)?.items ?? []);
+    const claudePath = this.plugin.resolveClaudePath();
+    if (excerpt === null) return null;
+    if (claudePath === null) {
+      new Notice("Claude Code executable not found — set it in Creative Buddy settings.");
+      return null;
+    }
+    try {
+      const reply = await this.service.complete({
+        claudePath,
+        apiKeyOverride: this.plugin.settings.apiKeyOverride === "" ? undefined : this.plugin.settings.apiKeyOverride,
+        model: "haiku",
+        systemPrompt: TITLE_SYSTEM_PROMPT,
+        prompt: excerpt,
+      });
+      const title = cleanTitle(reply);
+      if (title !== "") return title;
+    } catch {
+      // reported below, the same as an empty reply
+    }
+    new Notice("Could not suggest a name — try again, or type one.");
+    return null;
   }
 
   /**
@@ -694,6 +721,7 @@ export class ChatView extends ItemView {
       label: sessionLabel(session, vaultName),
       shared: session.graphDir !== null && shared.has(session.graphDir),
       busy: this.runtimes.get(session.key)?.busy === true,
+      nameable: titleExcerpt(session.items) !== null,
     }));
     const session = activeSession(this.list);
     const runtime = this.runtime(session.key);
@@ -708,6 +736,7 @@ export class ChatView extends ItemView {
         onSelectTab={(index) => this.selectTab(index)}
         onCloseTab={(index) => this.closeTab(index)}
         onRenameTab={(key, name) => this.renameTab(key, name)}
+        onSuggestTitle={(key) => this.suggestTitle(key)}
         history={this.plugin.history.map((entry) => historyRow(entry, vaultName))}
         onReopen={(id) => this.reopen(id)}
         onForget={(id) => this.plugin.setHistory(forget(this.plugin.history, id))}

@@ -288,6 +288,43 @@ export class AgentService {
       handle.close();
     }
   }
+
+  /** One prompt, one reply, no tools: a throwaway turn that is not kept as a session. */
+  async complete(request: CompletionRequest): Promise<string> {
+    const channel = new MessageChannel();
+    channel.enqueue(request.prompt);
+    channel.end();
+    const handle = this.queryFn({
+      prompt: channel,
+      options: {
+        ...isolatedOptions(request.claudePath, request.apiKeyOverride),
+        model: request.model,
+        systemPrompt: request.systemPrompt,
+        tools: [],
+        maxTurns: 1,
+        persistSession: false,
+      },
+    });
+    try {
+      for await (const message of handle) {
+        if (message.type !== "result") continue;
+        const text = String(message["result"] ?? "");
+        if (message["is_error"] === true) throw new Error(text === "" ? "The request failed." : text);
+        return text;
+      }
+      throw new Error("The CLI ended without a reply.");
+    } finally {
+      handle.close();
+    }
+  }
+}
+
+export interface CompletionRequest {
+  claudePath: string;
+  apiKeyOverride?: string;
+  model: string;
+  systemPrompt: string;
+  prompt: string;
 }
 
 /** Options every claude.exe this plugin spawns shares: which binary, and what it may not inherit. */

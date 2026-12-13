@@ -460,3 +460,33 @@ describe("listModels", () => {
     expect(opts["strictMcpConfig"]).toBe(true);
   });
 });
+
+describe("complete", () => {
+  const REQUEST = { claudePath: "C:/fake/claude.exe", model: "haiku", systemPrompt: "Name it.", prompt: "User: plan the heist" };
+
+  it("sends the prompt once and answers with the reply", async () => {
+    const { queryFn, captured } = fakeQuery([INIT, { ...RESULT, result: "Heist planning" }]);
+    expect(await new AgentService({ queryFn }).complete(REQUEST)).toBe("Heist planning");
+    expect(captured.sent.map((m) => m.message.content)).toEqual(["User: plan the heist"]);
+    expect(captured.handle!.close).toHaveBeenCalled();
+  });
+
+  it("runs isolated, toolless and leaves no session behind", async () => {
+    const { queryFn, captured } = fakeQuery([INIT, RESULT]);
+    await new AgentService({ queryFn }).complete(REQUEST);
+    const opts = captured.options!;
+    expect(opts["model"]).toBe("haiku");
+    expect(opts["systemPrompt"]).toBe("Name it.");
+    expect(opts["tools"]).toEqual([]);
+    expect(opts["persistSession"]).toBe(false);
+    expect(opts["strictMcpConfig"]).toBe(true);
+    expect(opts["settingSources"]).toEqual([]);
+  });
+
+  it("fails when the turn fails or never ends", async () => {
+    const failed = fakeQuery([INIT, { ...RESULT, is_error: true, result: "overloaded" }]);
+    await expect(new AgentService({ queryFn: failed.queryFn }).complete(REQUEST)).rejects.toThrow("overloaded");
+    const silent = fakeQuery([INIT]);
+    await expect(new AgentService({ queryFn: silent.queryFn }).complete(REQUEST)).rejects.toThrow();
+  });
+});
