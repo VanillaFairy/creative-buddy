@@ -102,8 +102,7 @@ export function isPristine(session: ChatSession): boolean {
  * new one when there is none.
  *
  * Asking for a project you are already talking about has to be a way *back* to
- * that thread, not a second thread beside it — two conversations on one graph
- * both write to it and the last write wins. A conversation already in use is
+ * that thread, not a second thread beside it. A conversation already in use is
  * never rebound either: its Claude session and transcript belong to the project
  * it was opened on, so a fresh tab is the only honest place to put another.
  */
@@ -266,18 +265,3 @@ export function highestApprovalSeq(items: TranscriptItem[]): number {
   return highest;
 }
 
-/**
- * Graphs bound by more than one conversation, across every panel's sessions.
- * Two conversations on one graph both write to it and the last write wins, so
- * both tabs need to say so — not just the one opened second.
- */
-export function sharedGraphs(panels: ReadonlyArray<ReadonlyArray<string | null>>): Set<string> {
-  const counts = new Map<string, number>();
-  for (const panel of panels) {
-    for (const graphDir of panel) {
-      if (graphDir === null) continue;
-      counts.set(graphDir, (counts.get(graphDir) ?? 0) + 1);
-    }
-  }
-  return new Set([...counts].filter(([, n]) => n > 1).map(([dir]) => dir));
-}

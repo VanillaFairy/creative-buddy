@@ -15,7 +15,6 @@ import {
   replaceSession,
   restorePanel,
   sessionLabel,
-  sharedGraphs,
 } from "../src/chat/sessions";
 import { DEFAULT_EFFORT } from "../src/agent/effort";
 import { TranscriptItem } from "../src/chat/transcript";
@@ -359,19 +358,5 @@ describe("highestApprovalSeq", () => {
       { kind: "approval", id: "a3" },
     ] as TranscriptItem[];
     expect(highestApprovalSeq(items)).toBe(7);
-  });
-});
-
-describe("sharedGraphs", () => {
-  it("names a graph bound twice in one panel", () => {
-    expect([...sharedGraphs([["A", "B", "A"]])]).toEqual(["A"]);
-  });
-
-  it("names a graph bound once in each of two panels", () => {
-    expect([...sharedGraphs([["A"], ["A"]])]).toEqual(["A"]);
-  });
-
-  it("says nothing about a graph bound once, or about unbound tabs", () => {
-    expect([...sharedGraphs([["A", null], [null, "B"]])]).toEqual([]);
   });
 });

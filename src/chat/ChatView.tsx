@@ -18,7 +18,6 @@ import {
   emptySession,
   highestApprovalSeq,
   isPristine,
-  openKeysOf,
   openOn,
   panelState,
   renameSession,
@@ -26,7 +25,6 @@ import {
   replaceSession,
   restorePanel,
   sessionLabel,
-  sharedGraphs,
 } from "./sessions";
 import { HistoryEntry, forget, historyRows, record, release } from "./history";
 import { Outgoing, Queued, advance, cancelAll, msUntilSendable, remove, setCanceled } from "./queue";
@@ -145,8 +143,8 @@ export class ChatView extends ItemView {
 
   async onOpen(): Promise<void> {
     this.root = createRoot(this.contentEl);
-    // Wake the graph picker when indexing finishes, and recompute the shared
-    // badges whenever the workspace layout shifts.
+    // Wake the graph picker when indexing finishes, and recompute the history
+    // list whenever the workspace layout shifts: a panel closing opens its tabs to it.
     this.register(
       this.plugin.onModelReady(() => {
         // A vault edit anywhere. Worth a repaint only when it moved the number the
@@ -290,8 +288,7 @@ export class ChatView extends ItemView {
   /**
    * The strip's "+": another conversation, on the project you are reading. It
    * always adds — asking for a new conversation while you already have one on
-   * that project is the point of the button, and the ⚠ badge is there to say
-   * both are writing to the same graph.
+   * that project is the point of the button.
    */
   private newTab(): void {
     this.commit(addSession(this.list, crypto.randomUUID(), seedFrom(this.plugin.settings), this.plugin.activeGraphDir()));
@@ -389,31 +386,6 @@ export class ChatView extends ItemView {
     }
     new Notice("Could not suggest a name — try again, or type one.");
     return null;
-  }
-
-  /**
-   * Graphs bound by more than one conversation anywhere. Reads other panels'
-   * serialized state rather than leaf.view: a restored background tab may
-   * still hold a DeferredView with no ChatView behind it.
-   */
-  private sharedSet(): Set<string> {
-    const panels: Array<Array<string | null>> = [this.list.sessions.map((s) => s.graphDir)];
-    for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) {
-      if (leaf === this.leaf) continue;
-      const state = leaf.getViewState().state as
-        | { open?: unknown; sessions?: Array<{ graphDir?: string | null } | null>; graphDir?: string | null }
-        | undefined;
-      const sessions = state?.sessions;
-      if (Array.isArray(state?.open)) {
-        const shown = new Set(openKeysOf(state));
-        panels.push(this.plugin.history.filter((e) => shown.has(e.session.key)).map((e) => e.session.graphDir));
-      }
-      // Saves not yet migrated carried their conversations inline; before the
-      // tab strip, one graph at the top.
-      else if (Array.isArray(sessions)) panels.push(sessions.map((s) => s?.graphDir ?? null));
-      else panels.push([state?.graphDir ?? null]);
-    }
-    return sharedGraphs(panels);
   }
 
   // ── the agent ─────────────────────────────────────────────────────────────
@@ -729,12 +701,10 @@ export class ChatView extends ItemView {
   private render(): void {
     if (this.root === null) return;
     this.refreshNoteContext();
-    const shared = this.sharedSet();
     const vaultName = this.app.vault.getName();
     const tabs: ChatTab[] = this.list.sessions.map((session) => ({
       key: session.key,
       label: sessionLabel(session, vaultName),
-      shared: session.graphDir !== null && shared.has(session.graphDir),
       busy: this.runtimes.get(session.key)?.busy === true,
       nameable: titleExcerpt(session.items) !== null,
     }));

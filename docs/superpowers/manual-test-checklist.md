@@ -37,7 +37,7 @@ older than the code.
       Right-click a **folder** or a non-markdown file → neither item appears.
 - [ ] Click the chat icon three times from the same note → **one** conversation.
       The second and third clicks reveal the one you already have; they must not
-      stack up tabs on the same project, and no ⚠ badge should appear.
+      stack up tabs on the same project.
 - [ ] Talk in that conversation, then open a note in a **different** project and
       click the chat icon → a new tab on that project, with the first
       conversation still there, still bound to its own project and with its
@@ -99,8 +99,8 @@ older than the code.
       `parent:` points at), then open a **new** conversation on it → the
       interviewer knows about the unresolved parent without being told, and
       repairs it as ordinary work rather than announcing a check.
-- [ ] Bind two tabs to the same graph → the ⚠ badge appears on **both**
-      without clicking around. Same across two panels, if you drag one out.
+- [ ] Bind two tabs to the same graph → neither tab shows a warning; both
+      work as usual.
 - [ ] Restart Obsidian → every tab comes back, with the one you were on still
       selected; each transcript is restored and a new message resumes that
       tab's own session (the reply remembers that conversation, not another

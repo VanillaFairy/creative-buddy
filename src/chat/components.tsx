@@ -39,8 +39,6 @@ export interface ChatCallbacks {
 export interface ChatTab {
   key: string;
   label: string;
-  /** Another conversation is bound to the same graph — last write wins. */
-  shared: boolean;
   busy: boolean;
   /** The conversation holds something a title could be drawn from. */
   nameable: boolean;
@@ -101,9 +99,6 @@ export function ChatPanel(props: {
                   >
                     {tab.label}
                   </span>
-                  {tab.shared ? (
-                    <span className="cb-tab-shared" title="Another conversation is bound to this graph — last write wins.">⚠</span>
-                  ) : null}
                 </button>
                 <button
                   className="cb-tab-tool cb-tab-edit"

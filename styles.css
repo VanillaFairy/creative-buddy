@@ -161,11 +161,6 @@
   white-space: nowrap;
 }
 
-.cb-tab-shared {
-  flex: none;
-  color: var(--cb-owed);
-}
-
 /* A turn running in a tab you are not looking at still says so. */
 .cb-tab-busy {
   flex: none;
