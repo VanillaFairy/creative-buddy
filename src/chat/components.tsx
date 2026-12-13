@@ -134,7 +134,7 @@ export function ChatPanel(props: {
 }
 
 /**
- * Closed conversations, newest first. Picking one brings it back as a tab;
+ * Conversations not open in any panel, newest first. Picking one brings it back as a tab;
  * the cross throws it away for good.
  */
 function HistoryMenu(props: {
@@ -191,7 +191,7 @@ function HistoryMenu(props: {
                 <span className="cb-history-label">{row.label}</span>
                 <span className="cb-history-detail">
                   {row.project === null ? "" : `${row.project} · `}
-                  {new Date(row.closedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  {new Date(row.usedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
                 </span>
               </button>
               <button className="cb-tab-tool cb-history-forget" aria-label={`Delete ${row.label}`} title="Delete for good" onClick={() => props.onForget(row.id)}>

@@ -5,13 +5,16 @@ import { asFamily, FAMILY_NAMES, modelLabels } from "./agent/models";
 import { AgentService } from "./agent/agent-service";
 import { findClaudeExecutable } from "./claude-locator";
 import { ChatView, CHAT_VIEW_TYPE, seedFrom } from "./chat/ChatView";
-import { HistoryEntry, restoreHistory } from "./chat/history";
+import { HistoryEntry, dropUnstarted, restoreHistory } from "./chat/history";
+import { openKeysOf } from "./chat/sessions";
 import { MindmapView, MINDMAP_VIEW_TYPE } from "./mindmap/MindmapView";
 import { countOpenQuestions } from "./open-questions";
 import { charterEdit } from "./project-list";
 import { dirName } from "./graph/types";
 import { CHAT_ICON, MAP_ICON, registerIcons } from "./icons";
 import { existsSync } from "node:fs";
+
+const HISTORY_WRITE_DELAY_MS = 1000;
 
 export default class CreativeBuddyPlugin extends Plugin {
   settings: CreativeBuddySettings = DEFAULT_SETTINGS;
@@ -20,10 +23,11 @@ export default class CreativeBuddyPlugin extends Plugin {
   /** Bare family names until the CLI has said which version each one runs. */
   modelLabels: Record<string, string> = { ...FAMILY_NAMES };
   private modelLabelListeners = new Set<() => void>();
-  /** Closed conversations, newest first, shared by every chat panel. */
+  /** Every conversation, newest first, shared by every chat panel. See chat/history.ts. */
   history: HistoryEntry[] = [];
   private historyListeners = new Set<() => void>();
   private historyWrite: Promise<void> = Promise.resolve();
+  private historyTimer: number | null = null;
   /** Set when history.json could not be read or moved aside: writing would destroy it. */
   private historyFrozen = false;
 
@@ -33,16 +37,31 @@ export default class CreativeBuddyPlugin extends Plugin {
     return () => void this.historyListeners.delete(cb);
   }
 
+  /**
+   * Open conversations are saved as they change, a streamed reply included, so
+   * the file is written at most once a second, and once more on unload.
+   */
   setHistory(next: HistoryEntry[]): void {
     this.history = next;
     for (const cb of this.historyListeners) cb();
-    if (this.historyFrozen) return;
+    if (this.historyFrozen || this.historyTimer !== null) return;
+    this.historyTimer = window.setTimeout(() => this.writeHistory(), HISTORY_WRITE_DELAY_MS);
+  }
+
+  /** Keys shown by any chat panel, a panel not yet loaded included. */
+  openKeys(): Set<string> {
+    return new Set(this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE).flatMap((leaf) => openKeysOf(leaf.getViewState().state)));
+  }
+
+  private writeHistory(): void {
+    if (this.historyTimer !== null) window.clearTimeout(this.historyTimer);
+    this.historyTimer = null;
     // One write at a time, each saving whatever history is current when its turn comes.
     this.historyWrite = this.historyWrite
       .then(() => this.app.vault.adapter.write(this.historyPath(), JSON.stringify({ entries: this.history })))
       .catch((err: unknown) => {
         console.error("Creative Buddy: saving history.json failed", err);
-        new Notice("Creative Buddy could not save its closed conversations.");
+        new Notice("Creative Buddy could not save its conversations.");
       });
   }
 
@@ -59,16 +78,16 @@ export default class CreativeBuddyPlugin extends Plugin {
       if (!Array.isArray((raw as { entries?: unknown } | null)?.entries)) throw new Error("no entries list");
       this.history = restoreHistory(raw, seedFrom(this.settings));
     } catch (err) {
-      // Never overwritten: the next tab you close would otherwise replace every
+      // Never overwritten: the next save would otherwise replace every
       // conversation in it with just that one.
       console.error("Creative Buddy: reading history.json failed", err);
       const aside = path.replace(/\.json$/, `.broken-${Date.now()}.json`);
       try {
         await adapter.rename(path, aside);
-        new Notice(`Creative Buddy could not read its closed conversations; the file was kept as ${aside}.`);
+        new Notice(`Creative Buddy could not read its conversations; the file was kept as ${aside}.`);
       } catch {
         this.historyFrozen = true;
-        new Notice(`Creative Buddy could not read ${path}. Closed conversations will not be saved until it is fixed or removed.`, 0);
+        new Notice(`Creative Buddy could not read ${path}. Conversations will not be saved until it is fixed or removed.`, 0);
       }
     }
   }
@@ -151,6 +170,8 @@ export default class CreativeBuddyPlugin extends Plugin {
     );
 
     this.app.workspace.onLayoutReady(() => {
+      const kept = dropUnstarted(this.history, this.openKeys());
+      if (kept !== this.history) this.setHistory(kept);
       void this.buildModel();
       void this.loadModelLabels();
     });
@@ -170,6 +191,7 @@ export default class CreativeBuddyPlugin extends Plugin {
   }
 
   onunload(): void {
+    if (this.historyTimer !== null) this.writeHistory();
     this.model = null;
   }
 

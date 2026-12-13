@@ -10,9 +10,9 @@ import { projectName } from "../view-title";
  * on, and which graphs are bound in more than one place.
  */
 
-/** One conversation. Exactly what survives a restart. */
+/** One conversation. Exactly what survives a restart, kept in history.json. */
 export interface ChatSession {
-  /** Stable across restarts, so live per-session state can be keyed on it. */
+  /** Unique across every panel and the history, and stable across restarts. */
   key: string;
   graphDir: string | null;
   /** A name you gave the tab. Null shows the project's name instead. */
@@ -33,8 +33,6 @@ export interface SessionSeed {
 export interface SessionList {
   sessions: ChatSession[];
   active: number;
-  /** Mints the next key. Persisted, so a restored panel cannot reissue one. */
-  seq: number;
 }
 
 export function emptySession(key: string, seed: SessionSeed, graphDir: string | null = null): ChatSession {
@@ -67,12 +65,8 @@ export function renameSession(list: SessionList, key: string, name: string, vaul
  * did not; a second conversation on a project that already has one is allowed,
  * because asking for a new conversation twice is a thing people do.
  */
-export function addSession(list: SessionList, seed: SessionSeed, graphDir: string | null = null): SessionList {
-  return {
-    sessions: [...list.sessions, emptySession(`t${list.seq}`, seed, graphDir)],
-    active: list.sessions.length,
-    seq: list.seq + 1,
-  };
+export function addSession(list: SessionList, key: string, seed: SessionSeed, graphDir: string | null = null): SessionList {
+  return { sessions: [...list.sessions, emptySession(key, seed, graphDir)], active: list.sessions.length };
 }
 
 /**
@@ -113,32 +107,30 @@ export function isPristine(session: ChatSession): boolean {
  * never rebound either: its Claude session and transcript belong to the project
  * it was opened on, so a fresh tab is the only honest place to put another.
  */
-export function openOn(list: SessionList, graphDir: string, seed: SessionSeed): SessionList {
+export function openOn(list: SessionList, graphDir: string, key: string, seed: SessionSeed): SessionList {
   // Returned unchanged, so the caller has nothing to save and nothing to redraw.
   if (activeSession(list).graphDir === graphDir) return list;
   const existing = list.sessions.findIndex((s) => s.graphDir === graphDir);
   if (existing !== -1) return activate(list, existing);
   // The blank conversation you are sitting on is the one to use; anything in use
   // keeps its own project and gets a new tab beside it.
-  if (!isPristine(activeSession(list))) return addSession(list, seed, graphDir);
+  if (!isPristine(activeSession(list))) return addSession(list, key, seed, graphDir);
   const target = activeSession(list);
   return replaceSession(list, target.key, { ...target, graphDir });
 }
 
 /**
- * Bring a closed conversation back. It takes the place of the tab you are on
- * when nothing has been said there yet, and opens beside it otherwise. Either
- * way it gets a fresh key: the one it closed under may have been reissued.
+ * Bring a conversation back from the history, under the key it has always had.
+ * It takes the place of the tab you are on when nothing has been said there
+ * yet, and opens beside it otherwise.
  */
 export function reopenSession(list: SessionList, session: ChatSession): SessionList {
-  const reopened = { ...session, key: `t${list.seq}` };
-  const seq = list.seq + 1;
   const current = activeSession(list);
   if (current.items.length === 0) {
     const at = list.sessions.indexOf(current);
-    return { sessions: list.sessions.map((s, i) => (i === at ? reopened : s)), active: at, seq };
+    return { sessions: list.sessions.map((s, i) => (i === at ? session : s)), active: at };
   }
-  return { sessions: [...list.sessions, reopened], active: list.sessions.length, seq };
+  return { sessions: [...list.sessions, session], active: list.sessions.length };
 }
 
 export function activeSession(list: SessionList): ChatSession {
@@ -147,31 +139,71 @@ export function activeSession(list: SessionList): ChatSession {
   return list.sessions[list.active] ?? list.sessions[0]!;
 }
 
+/** What a panel writes to workspace.json: which conversations it shows, not what they hold. */
+export interface PanelState {
+  open: string[];
+  active: string;
+}
+
+export function panelState(list: SessionList): PanelState {
+  return { open: list.sessions.map((s) => s.key), active: activeSession(list).key };
+}
+
 /**
- * Rebuilds a panel from workspace.json.
+ * Rebuilds a panel from workspace.json, its conversations looked up by key.
+ * A key the history no longer holds is a tab nothing was kept for, and is
+ * dropped.
  *
- * Understands the one-session-per-leaf shape this plugin used before the tab
- * strip existed, so an upgrade keeps the transcripts that are already on disk
- * rather than opening a blank panel over them.
+ * A panel saved before the history held every conversation carried them
+ * inline (and before the tab strip, one at the top level). Those come back as
+ * `migrated`, for the caller to record: a started one keyed by its Claude
+ * session id, so migrating the same save twice records it once; the rest
+ * under fresh keys, since the old per-panel ones repeat across panels.
  */
-export function restoreSessions(raw: unknown, seed: SessionSeed): SessionList {
+export function restorePanel(
+  raw: unknown,
+  lookup: (key: string) => ChatSession | undefined,
+  seed: SessionSeed,
+  mint: () => string,
+): { list: SessionList; migrated: ChatSession[] } {
   const state = (raw ?? {}) as Record<string, unknown>;
+  let sessions: ChatSession[];
+  let migrated: ChatSession[] = [];
+  let active = 0;
+  if (Array.isArray(state["open"])) {
+    sessions = state["open"].flatMap((key: unknown) => {
+      const session = typeof key === "string" ? lookup(key) : undefined;
+      return session === undefined ? [] : [session];
+    });
+    active = Math.max(0, sessions.findIndex((s) => s.key === state["active"]));
+  } else {
+    const stored = state["sessions"];
+    const rows: unknown[] = Array.isArray(stored) ? stored : isLegacyPanel(state) ? [state] : [];
+    migrated = rows.map((row) => {
+      const session = restoreSession(row, seed, "");
+      return { ...session, key: session.sessionId ?? mint() };
+    });
+    sessions = migrated;
+    if (Number.isInteger(state["active"])) active = state["active"] as number;
+  }
+  if (sessions.length === 0) sessions = [emptySession(mint(), seed)];
+  return { list: { sessions, active: Math.min(Math.max(active, 0), sessions.length - 1) }, migrated };
+}
+
+/**
+ * The keys a saved panel shows, read without restoring it: a panel not yet
+ * loaded still holds its tabs. An old save is read the way restorePanel will
+ * migrate it, so a started conversation counts under its session id.
+ */
+export function openKeysOf(raw: unknown): string[] {
+  const state = (raw ?? {}) as Record<string, unknown>;
+  if (Array.isArray(state["open"])) return state["open"].filter((k): k is string => typeof k === "string");
   const stored = state["sessions"];
-  const rows: unknown[] = Array.isArray(stored)
-    ? stored
-    : isLegacyPanel(state)
-      ? [state]
-      : [];
-
-  const sessions = rows.map((row, i) => restoreSession(row, seed, `t${i}`));
-  if (sessions.length === 0) sessions.push(emptySession("t0", seed));
-
-  const active = Number.isInteger(state["active"]) ? (state["active"] as number) : 0;
-  return {
-    sessions,
-    active: Math.min(Math.max(active, 0), sessions.length - 1),
-    seq: nextSeq(sessions),
-  };
+  const rows: unknown[] = Array.isArray(stored) ? stored : isLegacyPanel(state) ? [state] : [];
+  return rows.flatMap((row) => {
+    const id = (row as Record<string, unknown> | null)?.["sessionId"];
+    return typeof id === "string" ? [id] : [];
+  });
 }
 
 /** A pre-tab-strip panel wrote its one conversation at the top level. */
@@ -187,7 +219,7 @@ export function restoreSession(raw: unknown, seed: SessionSeed, fallbackKey: str
     graphDir: typeof row["graphDir"] === "string" ? row["graphDir"] : null,
     title: typeof row["title"] === "string" && row["title"].trim() !== "" ? row["title"] : null,
     model: typeof row["model"] === "string" ? asFamily(row["model"]) : seed.model,
-    // A panel written before effort existed has none, and workspace.json is a
+    // A save written before effort existed has none, and the save is a
     // file anyone can edit, so the stored value is read rather than trusted.
     effort: asLevel(row["effort"], seed.effort),
     sessionId: typeof row["sessionId"] === "string" ? row["sessionId"] : null,
@@ -195,18 +227,8 @@ export function restoreSession(raw: unknown, seed: SessionSeed, fallbackKey: str
   };
 }
 
-/** Past every key already in use, so a restored panel cannot mint a collision. */
-function nextSeq(sessions: ChatSession[]): number {
-  let highest = -1;
-  for (const session of sessions) {
-    const n = Number(/^t(\d+)$/.exec(session.key)?.[1] ?? NaN);
-    if (Number.isInteger(n) && n > highest) highest = n;
-  }
-  return highest + 1;
-}
-
 /**
- * Repairs an item coming back from workspace.json.
+ * Repairs an item coming back from disk.
  *
  * A bubble caught mid-stream by a restart would stay "streaming" (plain text,
  * dimmed) forever — the stream it belonged to is gone. A tool item written

@@ -15,17 +15,20 @@ import {
   activeSession,
   addSession,
   closeSession,
+  emptySession,
   highestApprovalSeq,
   isPristine,
+  openKeysOf,
   openOn,
+  panelState,
   renameSession,
   reopenSession,
   replaceSession,
-  restoreSessions,
+  restorePanel,
   sessionLabel,
   sharedGraphs,
 } from "./sessions";
-import { archive, forget, historyRow } from "./history";
+import { HistoryEntry, forget, historyRows, record, release } from "./history";
 import { Outgoing, Queued, advance, cancelAll, msUntilSendable, remove, setCanceled } from "./queue";
 import { restorePresetsOpen } from "./presets";
 import { TITLE_SYSTEM_PROMPT, cleanTitle, titleExcerpt } from "./tab-title";
@@ -83,6 +86,11 @@ interface Runtime {
  * indices shift when a tab closes, and an in-flight turn must not land in
  * whichever conversation happens to sit at its old index.
  */
+function recordAll(history: HistoryEntry[], sessions: ChatSession[]): HistoryEntry[] {
+  const now = Date.now();
+  return sessions.reduce((h, s) => record(h, s, now), history);
+}
+
 export class ChatView extends ItemView {
   private root: Root | null = null;
   private list: SessionList;
@@ -96,7 +104,7 @@ export class ChatView extends ItemView {
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: CreativeBuddyPlugin) {
     super(leaf);
-    this.list = restoreSessions(undefined, seedFrom(plugin.settings));
+    this.list = { sessions: [emptySession(crypto.randomUUID(), seedFrom(plugin.settings))], active: 0 };
   }
 
   getViewType(): string { return CHAT_VIEW_TYPE; }
@@ -106,16 +114,18 @@ export class ChatView extends ItemView {
   getIcon(): string { return CHAT_ICON; }
 
   getState(): Record<string, unknown> {
-    return {
-      sessions: this.list.sessions,
-      active: this.list.active,
-      presetsOpen: this.presetsShown,
-    };
+    return { ...panelState(this.list), presetsOpen: this.presetsShown };
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     this.presetsShown = restorePresetsOpen(state);
-    const restored = restoreSessions(state, seedFrom(this.plugin.settings));
+    const { list: restored, migrated } = restorePanel(
+      state,
+      (key) => this.plugin.history.find((e) => e.session.key === key)?.session,
+      seedFrom(this.plugin.settings),
+      () => crypto.randomUUID(),
+    );
+    if (migrated.length > 0) this.plugin.setHistory(recordAll(this.plugin.history, migrated));
     // Drop anything live whose conversation this state does not contain, or
     // which was rebound to another graph — a handle outliving its graph would
     // go on writing into the old one.
@@ -235,9 +245,22 @@ export class ChatView extends ItemView {
   private patch(key: string, changes: Partial<ChatSession>): void {
     const session = this.list.sessions.find((s) => s.key === key);
     if (session === undefined) return;
-    this.list = replaceSession(this.list, key, { ...session, ...changes });
+    this.commit(replaceSession(this.list, key, { ...session, ...changes }));
+  }
+
+  /**
+   * Every change to the strip goes through here. A conversation that is new to
+   * it or changed in it is saved to the history, its only copy; the layout
+   * saves which keys are open.
+   */
+  private commit(next: SessionList): void {
+    const before = new Set(this.list.sessions);
+    const changed = next.sessions.filter((s) => !before.has(s));
+    this.list = next;
     this.app.workspace.requestSaveLayout();
-    this.render();
+    // The history listener repaints every panel, this one included.
+    if (changed.length > 0) this.plugin.setHistory(recordAll(this.plugin.history, changed));
+    else this.render();
   }
 
   /**
@@ -261,9 +284,7 @@ export class ChatView extends ItemView {
   // ── the tab strip ─────────────────────────────────────────────────────────
 
   private selectTab(index: number): void {
-    this.list = activate(this.list, index);
-    this.app.workspace.requestSaveLayout();
-    this.render();
+    this.commit(activate(this.list, index));
   }
 
   /**
@@ -273,9 +294,7 @@ export class ChatView extends ItemView {
    * both are writing to the same graph.
    */
   private newTab(): void {
-    this.list = addSession(this.list, seedFrom(this.plugin.settings), this.plugin.activeGraphDir());
-    this.app.workspace.requestSaveLayout();
-    this.render();
+    this.commit(addSession(this.list, crypto.randomUUID(), seedFrom(this.plugin.settings), this.plugin.activeGraphDir()));
   }
 
   /**
@@ -289,12 +308,9 @@ export class ChatView extends ItemView {
    * and another blank tab would not be an answer.
    */
   openConversation(graphDir: string | null): void {
-    const next = graphDir === null ? this.list : openOn(this.list, graphDir, seedFrom(this.plugin.settings));
-    if (next !== this.list) {
-      this.list = next;
-      this.app.workspace.requestSaveLayout();
-    }
-    this.render();
+    const next = graphDir === null ? this.list : openOn(this.list, graphDir, crypto.randomUUID(), seedFrom(this.plugin.settings));
+    if (next !== this.list) this.commit(next);
+    else this.render();
   }
 
   /**
@@ -327,32 +343,26 @@ export class ChatView extends ItemView {
   private closeTab(index: number): void {
     const doomed = this.list.sessions[index];
     const next = closeSession(this.list, index);
-    if (next === this.list) return; // the last conversation stays
-    if (doomed !== undefined) {
-      this.disposeRuntime(doomed.key);
-      this.plugin.setHistory(archive(this.plugin.history, doomed, crypto.randomUUID(), Date.now()));
-    }
-    this.list = next;
-    this.app.workspace.requestSaveLayout();
-    this.render();
+    if (next === this.list || doomed === undefined) return; // the last conversation stays
+    this.disposeRuntime(doomed.key);
+    this.commit(next);
+    this.plugin.setHistory(release(this.plugin.history, doomed, Date.now()));
   }
 
   private reopen(id: string): void {
-    const entry = this.plugin.history.find((e) => e.id === id);
+    const entry = this.plugin.history.find((e) => e.session.key === id);
     if (entry === undefined) return;
     const replaced = activeSession(this.list);
-    this.list = reopenSession(this.list, entry.session);
-    if (!this.list.sessions.includes(replaced)) this.disposeRuntime(replaced.key);
-    const opened = activeSession(this.list);
-    this.runtime(opened.key).approvalSeq = highestApprovalSeq(opened.items);
-    this.app.workspace.requestSaveLayout();
-    this.plugin.setHistory(forget(this.plugin.history, id));
+    const next = reopenSession(this.list, entry.session);
+    this.runtime(entry.session.key).approvalSeq = highestApprovalSeq(entry.session.items);
+    this.commit(next);
+    if (next.sessions.includes(replaced)) return;
+    this.disposeRuntime(replaced.key);
+    this.plugin.setHistory(release(this.plugin.history, replaced, Date.now()));
   }
 
   private renameTab(key: string, name: string): void {
-    this.list = renameSession(this.list, key, name, this.app.vault.getName());
-    this.app.workspace.requestSaveLayout();
-    this.render();
+    this.commit(renameSession(this.list, key, name, this.app.vault.getName()));
   }
 
   /** A short title for the conversation, from Haiku. Null, after saying why, when there is none. */
@@ -391,11 +401,16 @@ export class ChatView extends ItemView {
     for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) {
       if (leaf === this.leaf) continue;
       const state = leaf.getViewState().state as
-        | { sessions?: Array<{ graphDir?: string | null } | null>; graphDir?: string | null }
+        | { open?: unknown; sessions?: Array<{ graphDir?: string | null } | null>; graphDir?: string | null }
         | undefined;
       const sessions = state?.sessions;
-      // A panel saved before the tab strip existed kept its one graph at the top.
-      if (Array.isArray(sessions)) panels.push(sessions.map((s) => s?.graphDir ?? null));
+      if (Array.isArray(state?.open)) {
+        const shown = new Set(openKeysOf(state));
+        panels.push(this.plugin.history.filter((e) => shown.has(e.session.key)).map((e) => e.session.graphDir));
+      }
+      // Saves not yet migrated carried their conversations inline; before the
+      // tab strip, one graph at the top.
+      else if (Array.isArray(sessions)) panels.push(sessions.map((s) => s?.graphDir ?? null));
       else panels.push([state?.graphDir ?? null]);
     }
     return sharedGraphs(panels);
@@ -737,7 +752,7 @@ export class ChatView extends ItemView {
         onCloseTab={(index) => this.closeTab(index)}
         onRenameTab={(key, name) => this.renameTab(key, name)}
         onSuggestTitle={(key) => this.suggestTitle(key)}
-        history={this.plugin.history.map((entry) => historyRow(entry, vaultName))}
+        history={historyRows(this.plugin.history, this.plugin.openKeys(), vaultName)}
         onReopen={(id) => this.reopen(id)}
         onForget={(id) => this.plugin.setHistory(forget(this.plugin.history, id))}
         onNewTab={() => this.newTab()}
