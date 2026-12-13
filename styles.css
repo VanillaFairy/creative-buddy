@@ -223,11 +223,6 @@
   stroke-linejoin: round;
 }
 
-.cb-tabs .cb-tab-tool:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .cb-glyph-spinner {
   animation: cb-spin 0.8s linear infinite;
 }

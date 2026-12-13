@@ -250,16 +250,17 @@ function TabRename(props: {
           }
         }}
       />
-      <button
-        className="cb-tab-tool"
-        aria-label={suggesting ? "Suggesting a name" : "Suggest a name"}
-        title={props.suggest === null ? "Nothing to name yet" : suggesting ? "Suggesting…" : "Suggest a name"}
-        disabled={props.suggest === null}
-        onMouseDown={keepFocus}
-        onClick={suggest}
-      >
-        <Glyph name={suggesting ? "spinner" : "wand"} />
-      </button>
+      {props.suggest === null ? null : (
+        <button
+          className="cb-tab-tool"
+          aria-label={suggesting ? "Suggesting a name" : "Suggest a name"}
+          title={suggesting ? "Suggesting…" : "Suggest a name"}
+          onMouseDown={keepFocus}
+          onClick={suggest}
+        >
+          <Glyph name={suggesting ? "spinner" : "wand"} />
+        </button>
+      )}
       <button className="cb-tab-tool" aria-label="Keep name" title="Keep (Enter)" onMouseDown={keepFocus} onClick={() => finish(draft)}>
         <Glyph name="check" />
       </button>
