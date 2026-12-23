@@ -1,7 +1,7 @@
 {
   "id": "creative-buddy",
   "name": "Creative Buddy",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "minAppVersion": "1.13.0",
   "description": "Get your idea into notes just by talking: a chat that interviews you one question at a time and maps your answers. Requires a paid Claude plan or prepaid credit, and Claude Code.",
   "author": "Victor Suponev",
