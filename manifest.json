@@ -3,7 +3,7 @@
   "name": "Creative Buddy",
   "version": "1.6.0",
   "minAppVersion": "1.13.0",
-  "description": "Conversational knowledge-graph interviewer with a live mindmap. Requires a paid Claude subscription and Claude Code installed on this computer.",
+  "description": "Get your idea into notes just by talking: a chat that interviews you one question at a time and maps your answers. Requires a paid Claude plan or prepaid credit, and Claude Code.",
   "author": "Victor Suponev",
   "isDesktopOnly": true
 }
